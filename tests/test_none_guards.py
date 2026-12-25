@@ -8,7 +8,7 @@ from pyrogram.enums import ChatType, MessageMediaType
 from pyrogram.errors import FloodPremiumWait, FloodWait
 from pyrogram.types import Chat, ChatPreview, Document, Message, User
 
-from Thunder.bot.plugins import admin, callbacks, common, stream
+from Thunder.bot.plugins import admin, common, stream
 from Thunder.utils import (
     bot_utils,
     broadcast,
@@ -210,11 +210,6 @@ async def test_an_anonymous_sender_cannot_activate_a_token(monkeypatch):
 
 async def test_start_without_a_command_list_still_sends_the_welcome(monkeypatch):
     await allow(monkeypatch)
-
-    async def no_force_channel(bot):
-        return None, None
-
-    monkeypatch.setattr(common, "get_force_info", no_force_channel)
     msg = FakeMessage(command=None)
     await common.start_command(as_client(object()), as_message(msg))
     assert msg.replies == [MSG_WELCOME.format(user_name="Unknown")]
@@ -293,19 +288,6 @@ async def test_log_newusr_replaces_missing_first_name(monkeypatch):
     assert "Unknown" in cli.sent[0]["text"]
 
 
-async def test_a_chat_preview_yields_no_join_button(monkeypatch):
-    errors = []
-    preview = ChatPreview(title="Preview", type=ChatType.CHANNEL.value, members_count=0)
-    cli = FakeClient(preview)
-    monkeypatch.setattr(Var, "FORCE_CHANNEL_ID", -100123)
-    monkeypatch.setattr(force_channel, "_force_link", None)
-    monkeypatch.setattr(force_channel, "_force_title", None)
-    monkeypatch.setattr(force_channel.logger, "error", lambda *a, **kw: errors.append(a))
-    assert await callbacks.get_force_channel_button(as_client(cli)) is None
-    assert cli.requested == [-100123]
-    assert errors == []
-
-
 async def test_a_chat_preview_yields_no_force_info(monkeypatch):
     errors = []
     preview = ChatPreview(title="Preview", type=ChatType.CHANNEL.value, members_count=0)
@@ -317,19 +299,6 @@ async def test_a_chat_preview_yields_no_force_info(monkeypatch):
     assert await force_channel.get_force_info(as_client(cli)) == (None, None)
     assert cli.requested == [-100123]
     assert errors == []
-
-
-async def test_a_full_chat_still_yields_a_join_button(monkeypatch):
-    chat = Chat(id=-100123, type=ChatType.CHANNEL, title="Chan",
-                invite_link="https://t.me/+abc")
-    cli = FakeClient(chat)
-    monkeypatch.setattr(Var, "FORCE_CHANNEL_ID", -100123)
-    monkeypatch.setattr(force_channel, "_force_link", None)
-    monkeypatch.setattr(force_channel, "_force_title", None)
-    button = await callbacks.get_force_channel_button(as_client(cli))
-    assert button is not None
-    assert button[0].url == "https://t.me/+abc"
-    assert "Chan" in button[0].text
 
 
 async def test_a_full_chat_still_yields_force_info(monkeypatch):
@@ -811,7 +780,10 @@ async def test_require_token_uses_cached_client_me_without_get_me(monkeypatch):
     async def fake_generate(_uid):
         return "tok123"
 
-    async def passthrough(url):
+    seen_user_ids = []
+
+    async def passthrough(url, user_id=None):
+        seen_user_ids.append(user_id)
         return url
 
     monkeypatch.setattr(Var, "TOKEN_ENABLED", True)
@@ -825,6 +797,7 @@ async def test_require_token_uses_cached_client_me_without_get_me(monkeypatch):
     msg = FakeMessage(from_user=User(id=5, first_name="Ada"))
     assert await decorators.require_token(as_client(cli), as_message(msg)) is False
     assert cli.get_me_calls == 0
+    assert seen_user_ids == [5]
     assert len(msg.replies) == 1
 
 
