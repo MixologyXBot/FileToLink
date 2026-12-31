@@ -13,7 +13,6 @@ from Thunder.bot import StreamBot
 from Thunder.utils.broadcast import broadcast_ids
 from Thunder.utils.decorators import owner_only
 from Thunder.utils.flood_wait import with_flood_retry
-from Thunder.utils.force_channel import get_force_info
 from Thunder.utils.logger import logger
 from Thunder.utils.messages import (
     MSG_ABOUT,
@@ -21,8 +20,6 @@ from Thunder.utils.messages import (
     MSG_BUTTON_ABOUT,
     MSG_BUTTON_CLOSE,
     MSG_BUTTON_GET_HELP,
-    MSG_BUTTON_GITHUB,
-    MSG_BUTTON_JOIN_CHANNEL,
     MSG_ERROR_BROADCAST_INSTRUCTION,
     MSG_ERROR_BROADCAST_RESTART,
     MSG_ERROR_CALLBACK_UNSUPPORTED,
@@ -49,25 +46,13 @@ async def _answer_error(callback_query: CallbackQuery) -> None:
         logger.error(f"Error sending callback error alert: {e}", exc_info=True)
 
 
-async def get_force_channel_button(client: Client):
-    link, title = await get_force_info(client)
-    if link:
-        return [InlineKeyboardButton(
-            MSG_BUTTON_JOIN_CHANNEL.format(channel_title=title),
-            url=link
-        )]
-    return None
-
 @StreamBot.on_callback_query(filters.regex(r"^help_command$"))
 async def help_callback(client: Client, callback_query: CallbackQuery):
     try:
         message = _message(callback_query)
         await with_flood_retry(lambda: callback_query.answer())
-        buttons = [[InlineKeyboardButton(MSG_BUTTON_ABOUT, callback_data="about_command")]]
-        force_button = await get_force_channel_button(client)
-        if force_button:
-            buttons.append(force_button)
-        buttons.append([InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")])
+        buttons = [[InlineKeyboardButton(MSG_BUTTON_ABOUT, callback_data="about_command"),
+                    InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")]]
         await with_flood_retry(lambda: message.edit_text(
             text=MSG_HELP.format(max_files=Var.MAX_BATCH_FILES),
             reply_markup=InlineKeyboardMarkup(buttons),
@@ -85,11 +70,8 @@ async def about_callback(client: Client, callback_query: CallbackQuery):
         message = _message(callback_query)
         await with_flood_retry(lambda: callback_query.answer())
         buttons = [
-            [InlineKeyboardButton(MSG_BUTTON_GET_HELP, callback_data="help_command")],
-            [
-                InlineKeyboardButton(MSG_BUTTON_GITHUB, url="https://github.com/fyaz05/FileToLink"),
-                InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")
-            ]
+            [InlineKeyboardButton(MSG_BUTTON_GET_HELP, callback_data="help_command"),
+             InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")]
         ]
         await with_flood_retry(lambda: message.edit_text(
             text=MSG_ABOUT,

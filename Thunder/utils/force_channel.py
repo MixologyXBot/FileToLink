@@ -50,12 +50,12 @@ async def _reply_join_prompt(client: Client, message: Message) -> None:
                 lambda: message.reply_text(
                     MSG_COMMUNITY_CHANNEL.format(channel_title=escape_markdown(title)),
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton("Join", url=link)
+                        InlineKeyboardButton("Join Channel", url=link)
                     ]]),
                 ),
             )
         else:
-            await with_flood_retry(lambda: message.reply_text("You must join the channel to use this bot."))
+            await with_flood_retry(lambda: message.reply_text("To access the **Bot**, please Join Channel first."))
     except Exception as reply_error:
         logger.error(f"Failed to send force-channel prompt: {reply_error}", exc_info=True)
 

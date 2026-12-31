@@ -246,9 +246,6 @@ async def test_a_new_users_start_does_not_wait_for_queued_uploads(monkeypatch):
     async def yes(*_args):
         return True
 
-    async def no_channel(_bot):
-        return None, None
-
     alerts = []
 
     async def send_message(**kwargs):
@@ -258,7 +255,6 @@ async def test_a_new_users_start_does_not_wait_for_queued_uploads(monkeypatch):
     monkeypatch.setattr(bot_utils, "_storage_gate", gate)
     monkeypatch.setattr(bot_utils, "db", SimpleNamespace(add_user=yes))
     monkeypatch.setattr(common, "check_banned", yes)
-    monkeypatch.setattr(common, "get_force_info", no_channel)
     message = make_message(command=["start"])
     async with gate:
         await asyncio.wait_for(

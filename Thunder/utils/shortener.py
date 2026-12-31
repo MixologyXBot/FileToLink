@@ -4,9 +4,12 @@
 """
 
 import asyncio
+import hashlib
 import ipaddress
+import json
+import time
 from abc import ABC, abstractmethod
-from base64 import b64encode
+from base64 import b64encode, urlsafe_b64encode
 from random import choice, random
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -376,7 +379,7 @@ class ShortenerSystem:
                 logger.error(f"Failed to initialize ShortenerSystem: {type(e).__name__}")
                 return False
 
-    async def short_url(self, url: str, *, cached: bool = True) -> str:
+    async def short_url(self, url: str, user_id: int | str | None = None, *, cached: bool = True) -> str:
         if self._closed or not self.ready:
             return url
         plugin = self.plugin
@@ -386,27 +389,43 @@ class ShortenerSystem:
         key = (getattr(plugin, "domain", ""), api_key, url)
         # A plugin without a session builds links locally, so there is no request to save.
         cached = cached and plugin.uses_session
-        if cached and (short := self._short_links.get(key, None)) is not None:
-            return short
+        short_link: str | None = self._short_links.get(key, None) if cached else None
+        if short_link is None:
+            self._in_flight += 1
+            self._drained.clear()
+            try:
+                result = await plugin.shorten(url, api_key)
+            except Exception as e:
+                # Provider errors can embed the request URL (and its API key).
+                logger.error(f"Shortener {type(plugin).__name__} failed: {type(e).__name__}")
+                return url
+            finally:
+                self._in_flight -= 1
+                if self._in_flight == 0:
+                    self._drained.set()
+            if not isinstance(result, str) or not result:
+                return url
+            if cached and result != url:
+                # Failures fall back to the original URL and are never cached.
+                self._short_links.set(key, result)
+            short_link = result
 
-        self._in_flight += 1
-        self._drained.clear()
-        try:
-            result = await plugin.shorten(url, api_key)
-        except Exception as e:
-            # Provider errors can embed the request URL (and its API key).
-            logger.error(f"Shortener {type(plugin).__name__} failed: {type(e).__name__}")
-            return url
-        finally:
-            self._in_flight -= 1
-            if self._in_flight == 0:
-                self._drained.set()
-        if not isinstance(result, str) or not result:
-            return url
-        if cached and result != url:
-            # Failures fall back to the original URL and are never cached.
-            self._short_links.set(key, result)
-        return result
+        if getattr(Var, "VERCEL_PROTECT_ENABLED", False):
+            try:
+                payload = {
+                    "url": short_link,
+                    "exp": int(time.time()) + getattr(Var, "TOKEN_TTL_SECONDS", 86400),
+                    "padding_data": "a" * 3300,
+                }
+                key_hash = hashlib.sha256(Var.VERCEL_PROTECT_KEY.encode()).digest()
+                token = urlsafe_b64encode(
+                    bytes(c ^ key_hash[i % 32] for i, c in enumerate(json.dumps(payload).encode()))
+                ).decode()
+                short_link = f"https://{Var.VERCEL_DOMAIN}/token/__{user_id}__/{token}"
+            except Exception as e:
+                logger.error(f"Failed to protect URL: {type(e).__name__}")
+                return url
+        return short_link
 
     async def _close_owned_session(self) -> None:
         # Drain concurrent requests so session.close() never cancels active handles.
@@ -446,13 +465,13 @@ class ShortenerSystem:
 _system = ShortenerSystem()
 
 
-async def shorten(url: str, *, cached: bool = True) -> str:
+async def shorten(url: str, user_id: int | str | None = None, *, cached: bool = True) -> str:
     """Shorten `url`; `cached=False` always asks the provider."""
     if _system._closed:
         return url
     if not _system.ready:
         await _system.initialize()
-    return await _system.short_url(url, cached=cached)
+    return await _system.short_url(url, user_id, cached=cached)
 
 
 def begin_close_shortener() -> None:

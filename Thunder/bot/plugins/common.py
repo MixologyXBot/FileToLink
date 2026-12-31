@@ -13,7 +13,7 @@ from Thunder.utils.database import db
 from Thunder.utils.decorators import check_banned
 from Thunder.utils.file_properties import get_fname, get_fsize, parse_fid
 from Thunder.utils.flood_wait import with_flood_retry
-from Thunder.utils.force_channel import force_channel_check, get_force_info
+from Thunder.utils.force_channel import force_channel_check
 from Thunder.utils.human_readable import humanbytes
 from Thunder.utils.logger import logger
 from Thunder.utils.messages import (
@@ -21,10 +21,7 @@ from Thunder.utils.messages import (
     MSG_BUTTON_ABOUT,
     MSG_BUTTON_CLOSE,
     MSG_BUTTON_GET_HELP,
-    MSG_BUTTON_GITHUB,
-    MSG_BUTTON_JOIN_CHANNEL,
     MSG_BUTTON_VIEW_PROFILE,
-    MSG_COMMUNITY_CHANNEL,
     MSG_DC_ANON_ERROR,
     MSG_DC_FILE_ERROR,
     MSG_DC_FILE_INFO,
@@ -97,22 +94,15 @@ async def start_command(bot: Client, msg: Message):
                 return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_FAILED.format(
                     reason="Token has expired.",
                 )))
-            return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_INVALID))
+            hrs = getattr(Var, "TOKEN_TTL_HOURS", 24)
+            return await with_flood_retry(lambda: msg.reply_text(text=MSG_TOKEN_INVALID.format(duration_hours=hrs)))
 
     txt = MSG_WELCOME.format(user_name=escape_markdown((user.first_name if user else None) or "Unknown"))
-    link, title = await get_force_info(bot)
-    if link:
-        txt += f"\n\n{MSG_COMMUNITY_CHANNEL.format(channel_title=escape_markdown(title))}"
 
     btns = [
         [InlineKeyboardButton(MSG_BUTTON_GET_HELP, callback_data="help_command"),
-         InlineKeyboardButton(MSG_BUTTON_ABOUT, callback_data="about_command")],
-        [InlineKeyboardButton(MSG_BUTTON_GITHUB, url="https://github.com/fyaz05/FileToLink/"),
-         InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")]
+         InlineKeyboardButton(MSG_BUTTON_ABOUT, callback_data="about_command")]
     ]
-
-    if link:
-        btns.append([InlineKeyboardButton(MSG_BUTTON_JOIN_CHANNEL.format(channel_title=title), url=link)])
 
     await with_flood_retry(lambda: msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns)))
 
@@ -124,13 +114,10 @@ async def help_command(bot: Client, msg: Message):
         await log_newusr(bot, msg.from_user.id, msg.from_user.first_name)
 
     txt = MSG_HELP.format(max_files=Var.MAX_BATCH_FILES)
-    btns = [[InlineKeyboardButton(MSG_BUTTON_ABOUT, callback_data="about_command")]]
-
-    link, title = await get_force_info(bot)
-    if link:
-        btns.append([InlineKeyboardButton(MSG_BUTTON_JOIN_CHANNEL.format(channel_title=title), url=link)])
-
-    btns.append([InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")])
+    btns = [
+        [InlineKeyboardButton(MSG_BUTTON_ABOUT, callback_data="about_command"),
+         InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")]
+    ]
     await with_flood_retry(lambda: msg.reply_text(text=txt, reply_markup=InlineKeyboardMarkup(btns)))
 
 @StreamBot.on_message(filters.command("about") & filters.private)
@@ -141,8 +128,7 @@ async def about_command(bot: Client, msg: Message):
         await log_newusr(bot, msg.from_user.id, msg.from_user.first_name)
 
     btns = [
-        [InlineKeyboardButton(MSG_BUTTON_GET_HELP, callback_data="help_command")],
-        [InlineKeyboardButton(MSG_BUTTON_GITHUB, url="https://github.com/fyaz05/FileToLink/"),
+        [InlineKeyboardButton(MSG_BUTTON_GET_HELP, callback_data="help_command"),
          InlineKeyboardButton(MSG_BUTTON_CLOSE, callback_data="close_panel")]
     ]
 

@@ -188,6 +188,11 @@ class Var:
     URL_SHORTENER_API_KEY: str = str_env("URL_SHORTENER_API_KEY")
     URL_SHORTENER_SITE: str = str_env("URL_SHORTENER_SITE")
 
+    VERCEL_PROTECT_ENABLED: bool = bool_env("VERCEL_PROTECT_ENABLED", False)
+    VERCEL_PROTECT_KEY: str = str_env("VERCEL_PROTECT_KEY")
+    VERCEL_DOMAIN: str = str_env("VERCEL_DOMAIN")
+    TOKEN_TTL_SECONDS: int = int_env("TOKEN_TTL_SECONDS", 86400, minimum=1)
+
     GLOBAL_RATE_LIMIT: bool = bool_env("GLOBAL_RATE_LIMIT", False)
     MAX_GLOBAL_REQUESTS_PER_MINUTE: int = int_env("MAX_GLOBAL_REQUESTS_PER_MINUTE", 4, minimum=1)
 
