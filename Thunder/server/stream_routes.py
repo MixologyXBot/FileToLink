@@ -24,7 +24,13 @@ from pyrogram.types import Message
 
 from Thunder import __version__, uptime_seconds
 from Thunder.bot import StreamBot, multi_clients, work_loads
-from Thunder.server.exceptions import FileNotFound, InvalidHash, StreamRetryable, StreamThrottled
+from Thunder.server.exceptions import (
+    FileNotFound,
+    InvalidHash,
+    ShortTransfer,
+    StreamRetryable,
+    StreamThrottled,
+)
 from Thunder.utils.bot_utils import (
     FALLBACK_HASH_LENGTH,
     build_fallback_tag,
@@ -300,9 +306,11 @@ def _raise_for_work_loads(total: int, min_load: int, max_load: int, best_cid: in
     if not work_loads:
         # Transient, like the saturated case below: a 500 implies a broken
         # origin when the right answer is to retry.
+        logger.warning("Stream refused: no bots available")
         raise _unavailable(
             "No available clients to handle the request. Please try again later.")
     if best_cid is None:
+        logger.warning("Stream refused: all bots are at capacity")
         load_range = f"~{min_load}–{max_load}" if min_load != max_load else f"~{min_load}"
         raise _unavailable(
             "All Telegram clients are currently at capacity "
@@ -310,6 +318,7 @@ def _raise_for_work_loads(total: int, min_load: int, max_load: int, best_cid: in
         )
     cap = Var.MAX_CONCURRENT_STREAMS_TOTAL
     if cap > 0 and total >= cap:
+        logger.warning(f"Stream refused: at the limit of {cap} streams")
         raise _too_many_requests(
             f"Server is handling the maximum of {cap} concurrent streams. Please retry shortly."
         )
@@ -1000,7 +1009,7 @@ async def _serve_media_response(
             f"bytes for media {media_label}; aborting the connection"
         )
         response.force_close()
-        raise ConnectionResetError(
+        raise ShortTransfer(
             f"stream ended after {bytes_sent} of {content_length} bytes")
 
     try:
@@ -1403,14 +1412,8 @@ async def _deliver_media(
             # response; a non-HTTP error aborts the connection instead.
             logger.debug(f"{label} HTTP error after headers sent: {e}")
             raise ConnectionResetError(f"{label} stream failed after headers were sent") from e
-        if lease is None and e.status in (429, 503):
-            logger.debug(f"{label} admission rejected: {e}")
-            raise
-        if e.status == 404 or e.status >= 500:
-            # Canonical lookup/extraction errors are already logged by the route.
-            logger.debug(f"{label} HTTP error: {e}")
-            raise
-        logger.warning(f"HTTP exception in {label} stream: {e}")
+        # A client mistake, or a refusal logged where it was raised.
+        logger.debug(f"{label} HTTP error: {e}")
         raise
     except TimeoutError as e:
         if request.get(HEADERS_SENT_KEY):
